@@ -248,6 +248,25 @@ class Bash(
     def get_status_text(cls) -> str:
         return "Running command"
 
+    def _get_command_basename(self, command: str) -> str:
+        """Extract command basename from a command string.
+        
+        Handles:
+        - Paths: /usr/bin/git -> git
+        - Quotes: "/path/to/python" -> python
+        - Simple names: git -> git
+        
+        Args:
+            command: First token of command (e.g., "git" or "/usr/bin/git")
+            
+        Returns:
+            Basename of command (e.g., "git")
+        """
+        # Strip quotes if present
+        cmd = command.strip('"\'')
+        # Get basename
+        return os.path.basename(cmd)
+
     def resolve_permission(self, args: BashArgs) -> ToolPermission | None:
         command_parts = _extract_commands(args.command)
         if not command_parts:
