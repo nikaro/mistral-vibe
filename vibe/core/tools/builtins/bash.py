@@ -165,6 +165,26 @@ def _get_default_denylist_standalone() -> list[str]:
         return common + ["bash", "sh", "nohup", "vi", "vim", "emacs", "nano", "su"]
 
 
+class CommandOverride(BaseModel):
+    """Per-command permission override configuration.
+    
+    Example TOML config:
+        [tools.bash.commands.git]
+        permission = "always"
+        allowed_args = ["status", "log", "diff"]
+        denied_args = ["push", "reset"]
+    """
+    permission: ToolPermission = ToolPermission.ASK
+    allowed_args: list[str] = Field(
+        default_factory=list,
+        description="Substrings that must be present in command (if specified). Empty means no restriction."
+    )
+    denied_args: list[str] = Field(
+        default_factory=list,
+        description="Substrings that block execution if found in command."
+    )
+
+
 class BashToolConfig(BaseToolConfig):
     permission: ToolPermission = ToolPermission.ASK
     max_output_bytes: int = Field(
