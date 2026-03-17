@@ -205,6 +205,10 @@ class BashToolConfig(BaseToolConfig):
         default_factory=_get_default_denylist_standalone,
         description="Commands that are denied only when run without arguments",
     )
+    commands: dict[str, CommandOverride] = Field(
+        default_factory=dict,
+        description="Per-command permission overrides. Key is command name (e.g., 'git', 'rm')."
+    )
 
 
 class BashArgs(BaseModel):
