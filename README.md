@@ -454,6 +454,30 @@ permission = "always"
 
 Note: This implies that you have set up a redteam prompt named `~/.vibe/prompts/redteam.md`.
 
+#### Fine-Grained Bash Permissions
+
+The bash tool supports per-command permission overrides for fine-grained control:
+
+```toml
+[tools.bash]
+permission = "ask"  # Default for commands without overrides
+
+[tools.bash.commands.git]
+permission = "always"
+allowed_args = ["status", "log", "diff", "show"]  # Only these substrings allowed
+
+[tools.bash.commands.rm]
+permission = "ask"
+denied_args = ["--no-preserve-root"]  # Block dangerous flags
+
+[tools.bash.commands.ssh]
+permission = "never"  # Always block SSH
+```
+
+- `allowed_args`: If specified, all substrings must be present in the command
+- `denied_args`: If any substring is found, the command is blocked
+- Commands are matched by basename (`/usr/bin/git` matches `git`)
+
 ### Tool Management
 
 #### Enable/Disable Tools with Patterns
