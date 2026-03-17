@@ -186,6 +186,20 @@ class CommandOverride(BaseModel):
 
 
 class BashToolConfig(BaseToolConfig):
+    """Configuration for the bash tool.
+    
+    Example TOML configuration:
+        [tools.bash]
+        permission = "ask"
+        
+        [tools.bash.commands.git]
+        permission = "always"
+        allowed_args = ["status", "log", "diff"]
+        
+        [tools.bash.commands.rm]
+        permission = "ask"
+        denied_args = ["--no-preserve-root"]
+    """
     permission: ToolPermission = ToolPermission.ASK
     max_output_bytes: int = Field(
         default=16_000, description="Maximum bytes to capture from stdout and stderr."
