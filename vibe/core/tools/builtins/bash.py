@@ -295,12 +295,40 @@ class Bash(
         def is_allowlisted(command: str) -> bool:
             return any(command.startswith(pattern) for pattern in self.config.allowlist)
 
+        # Check global denylists first
         for part in command_parts:
             if is_denylisted(part):
                 return ToolPermission.NEVER
             if is_standalone_denylisted(part):
                 return ToolPermission.NEVER
 
+        # Check per-command overrides
+        for part in command_parts:
+            # Get command basename for lookup
+            first_token = part.split()[0] if part.split() else part
+            cmd_basename = self._get_command_basename(first_token)
+            
+            if cmd_basename in self.config.commands:
+                override = self.config.commands[cmd_basename]
+                
+                # Check denied_args first (highest priority within override)
+                for denied in override.denied_args:
+                    if denied in part:
+                        return ToolPermission.NEVER
+                
+                # Check allowed_args if specified
+                if override.allowed_args:
+                    # All allowed_args must be present in the command
+                    if all(arg in part for arg in override.allowed_args):
+                        return override.permission
+                    else:
+                        # Command has args outside allowed set
+                        return ToolPermission.NEVER
+                else:
+                    # No allowed_args restriction, use override permission
+                    return override.permission
+
+        # Check global allowlist
         if all(is_allowlisted(part) for part in command_parts):
             return ToolPermission.ALWAYS
 
