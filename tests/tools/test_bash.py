@@ -4,7 +4,7 @@ import pytest
 
 from tests.mock.utils import collect_result
 from vibe.core.tools.base import BaseToolState, ToolError, ToolPermission
-from vibe.core.tools.builtins.bash import Bash, BashArgs, BashToolConfig
+from vibe.core.tools.builtins.bash import Bash, BashArgs, BashToolConfig, CommandOverride
 
 
 @pytest.fixture
@@ -185,3 +185,125 @@ class TestResolvePermissionWindowsSyntax:
             BashArgs(command="type file.txt | findstr pattern")
         )
         assert result is ToolPermission.ALWAYS
+
+
+class TestGetCommandBasename:
+    """Tests for _get_command_basename helper."""
+
+    def _make_bash(self) -> Bash:
+        return Bash(config=BashToolConfig(), state=BaseToolState())
+
+    def test_simple_command(self):
+        bash = self._make_bash()
+        assert bash._get_command_basename("git") == "git"
+
+    def test_path_command(self):
+        bash = self._make_bash()
+        assert bash._get_command_basename("/usr/bin/git") == "git"
+        assert bash._get_command_basename("/bin/ls") == "ls"
+
+    def test_quoted_path(self):
+        bash = self._make_bash()
+        assert bash._get_command_basename('"/path/to/python"') == "python"
+        assert bash._get_command_basename("'/bin/rm'") == "rm"
+
+
+class TestCommandOverrides:
+    """Tests for per-command permission overrides."""
+
+    def _make_bash(self, **kwargs) -> Bash:
+        config = BashToolConfig(**kwargs)
+        return Bash(config=config, state=BaseToolState())
+
+    def test_override_allows_matching_command(self):
+        bash = self._make_bash(commands={
+            "git": CommandOverride(permission=ToolPermission.ALWAYS)
+        })
+        result = bash.resolve_permission(BashArgs(command="git status"))
+        assert result == ToolPermission.ALWAYS
+
+    def test_override_allows_with_allowed_args(self):
+        bash = self._make_bash(commands={
+            "git": CommandOverride(
+                permission=ToolPermission.ALWAYS,
+                allowed_args=["status"]
+            )
+        })
+        result = bash.resolve_permission(BashArgs(command="git status"))
+        assert result == ToolPermission.ALWAYS
+
+    def test_override_blocks_non_allowed_args(self):
+        bash = self._make_bash(commands={
+            "git": CommandOverride(
+                permission=ToolPermission.ALWAYS,
+                allowed_args=["status"]
+            )
+        })
+        result = bash.resolve_permission(BashArgs(command="git push"))
+        assert result == ToolPermission.NEVER
+
+    def test_override_denies_with_denied_args(self):
+        bash = self._make_bash(commands={
+            "rm": CommandOverride(
+                permission=ToolPermission.ASK,
+                denied_args=["--no-preserve-root"]
+            )
+        })
+        result = bash.resolve_permission(BashArgs(command="rm --no-preserve-root /"))
+        assert result == ToolPermission.NEVER
+
+    def test_override_allows_without_denied_args(self):
+        bash = self._make_bash(commands={
+            "rm": CommandOverride(
+                permission=ToolPermission.ASK,
+                denied_args=["--no-preserve-root"]
+            )
+        })
+        result = bash.resolve_permission(BashArgs(command="rm -rf /tmp"))
+        assert result == ToolPermission.ASK
+
+    def test_override_matches_basename_not_path(self):
+        bash = self._make_bash(commands={
+            "git": CommandOverride(permission=ToolPermission.ALWAYS)
+        })
+        result = bash.resolve_permission(BashArgs(command="/usr/bin/git status"))
+        assert result == ToolPermission.ALWAYS
+
+    def test_no_override_falls_through_to_allowlist(self):
+        bash = self._make_bash(
+            commands={},
+            allowlist=["echo hello"]
+        )
+        result = bash.resolve_permission(BashArgs(command="echo hello"))
+        assert result == ToolPermission.ALWAYS
+
+    def test_global_denylist_checked_before_override(self):
+        bash = self._make_bash(
+            denylist=["git push"],
+            commands={
+                "git": CommandOverride(permission=ToolPermission.ALWAYS)
+            }
+        )
+        result = bash.resolve_permission(BashArgs(command="git push"))
+        assert result == ToolPermission.NEVER
+
+    def test_multiple_allowed_args_all_required(self):
+        bash = self._make_bash(commands={
+            "python": CommandOverride(
+                permission=ToolPermission.ALWAYS,
+                allowed_args=["-m", "pytest"]
+            )
+        })
+        # Both args present - allowed
+        result = bash.resolve_permission(BashArgs(command="python -m pytest"))
+        assert result == ToolPermission.ALWAYS
+        # Only one arg present - blocked
+        result = bash.resolve_permission(BashArgs(command="python -m pip"))
+        assert result == ToolPermission.NEVER
+
+    def test_empty_allowed_args_allows_any(self):
+        bash = self._make_bash(commands={
+            "curl": CommandOverride(permission=ToolPermission.ASK)
+        })
+        result = bash.resolve_permission(BashArgs(command="curl https://example.com"))
+        assert result == ToolPermission.ASK
